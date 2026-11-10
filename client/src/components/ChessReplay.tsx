@@ -27,6 +27,7 @@ import GameAnalysisOverview from "./GameAnalysisOverview.tsx";
 import GameHistogramPane from "./GameHistogramPane.tsx";
 import { MoveList } from "../pages/AnalyzerPage/MoveList.tsx";
 import { useLocalStorageNumericState } from "../lib/hooks/useLocalStorageNumericState.ts";
+import { useThrottledValue } from "../lib/hooks/useThrottledValue.ts";
 import { EnginePane } from "../pages/AnalyzerPage/EnginePane.tsx";
 import { SettingsMenu } from "./SettingsMenu.tsx";
 import { ExtendedChessBoard } from "./ExtendedChessBoard.tsx";
@@ -57,6 +58,7 @@ const PLAN_CAPTURE_SQUARE_STYLE = {
 };
 
 const ENGINE_DEPTH_STORAGE_KEY = "analyzer-engine-selected-depth";
+const ANALYSIS_THROTTLE_MS = 300;
 
 function ChessReplay() {
   const location = useLocation();
@@ -228,14 +230,17 @@ export function ChessReplayImpl({
     [currentFen, positionAnalysisMap],
   );
 
+  // Engine progress updates the map very often. Heavy derived views read it at most once per interval.
+  const throttledAnalysisMap = useThrottledValue(positionAnalysisMap, ANALYSIS_THROTTLE_MS);
+
   const moveMarksMap: Record<string, MoveMarkResult> = useMemo(() => {
     if (!openingsReady) return {};
-    return GameAnalysisSummary.buildMoveMarks(tree, positionAnalysisMap);
-  }, [openingsReady, positionAnalysisMap, tree]);
+    return GameAnalysisSummary.buildMoveMarks(tree, throttledAnalysisMap);
+  }, [openingsReady, throttledAnalysisMap, tree]);
 
   const lastBookOpeningName = useMemo(
-    () => findClosestOpeningName(currentNodeId, tree, positionAnalysisMap),
-    [currentNodeId, positionAnalysisMap, tree],
+    () => findClosestOpeningName(currentNodeId, tree, throttledAnalysisMap),
+    [currentNodeId, throttledAnalysisMap, tree],
   );
 
   const currentMoveMark: MoveMarkResult = moveMarksMap[currentNodeId ?? ROOT_ANALYSIS_NODE_ID];
@@ -591,7 +596,7 @@ export function ChessReplayImpl({
         {hasExistingAnalysis && (
           <GameHistogramPane
             activeLine={activeLineNodes.slice(1)}
-            positionEvaluations={positionAnalysisMap}
+            positionEvaluations={throttledAnalysisMap}
             moveMarks={moveMarksMap}
             currentNodeId={currentNodeId}
             selectNode={(id) => setCurrentNodeId(id)}
@@ -623,7 +628,7 @@ export function ChessReplayImpl({
           ) : (
             <GameAnalysisOverview
               activeLine={activeLineNodes.slice(1)}
-              positionEvaluations={positionAnalysisMap}
+              positionEvaluations={throttledAnalysisMap}
               moveMarks={moveMarksMap}
             />
           ))}
@@ -651,7 +656,7 @@ export function ChessReplayImpl({
               visiblePath={activeLineNodes.slice(1)}
               tree={tree}
               currentNodeId={currentNodeId}
-              positionAnalysisMap={positionAnalysisMap}
+              positionAnalysisMap={throttledAnalysisMap}
               moveMarksMap={moveMarksMap}
               setCurrentNodeId={setCurrentNodeId}
             />
