@@ -258,33 +258,32 @@ export function ChessReplayImpl({
     [currentNodeId, tree],
   );
 
+  // Depends on the mark value, not the mark object: marks are rebuilt on every analysis update.
+  const currentMoveMarkValue = currentMoveMark?.mark;
   const moveMarksBySquare = useMemo<Record<string, MoveMark>>(() => {
-    if (!currentMoveMark || !currentMoveSquares?.to) return {};
+    if (!currentMoveMarkValue || !currentMoveSquares?.to) return {};
 
     return {
-      [currentMoveSquares.to]: currentMoveMark.mark,
+      [currentMoveSquares.to]: currentMoveMarkValue,
     };
-  }, [currentMoveMark, currentMoveSquares]);
+  }, [currentMoveMarkValue, currentMoveSquares]);
 
   const currentPositionGame: Chess = useMemo(() => new Chess(currentFen), [currentFen]);
 
+  // A string key keeps the plan (and the board arrows) unchanged while engine ticks don't change the top line.
+  const topLineUciKey = showPlans
+    ? (currentAnalysis?.lines
+        .find(function findTopLine(line) {
+          return line.lineRank === 1;
+        })
+        ?.engineLineUci.join(" ") ?? "")
+    : "";
+
   const planView: AnalyzerPageEnginePlan.PlanView = useMemo(
     function buildPlanView() {
-      if (!showPlans) return AnalyzerPageEnginePlan.toPlanView(currentFen, []);
-      if (!currentAnalysis || currentAnalysis.lines.length === 0) {
-        return AnalyzerPageEnginePlan.toPlanView(currentFen, []);
-      }
-
-      const topLine = currentAnalysis.lines.find(function findTopLine(line) {
-        return line.lineRank === 1;
-      });
-      if (!topLine || topLine.engineLineUci.length === 0) {
-        return AnalyzerPageEnginePlan.toPlanView(currentFen, []);
-      }
-
-      return AnalyzerPageEnginePlan.toPlanView(currentFen, topLine.engineLineUci);
+      return AnalyzerPageEnginePlan.toPlanView(currentFen, topLineUciKey ? topLineUciKey.split(" ") : []);
     },
-    [currentAnalysis, currentFen, showPlans],
+    [currentFen, topLineUciKey],
   );
 
   const boardSquareStyles = useMemo(
@@ -454,43 +453,47 @@ export function ChessReplayImpl({
       });
   }
 
-  function makeMove(move: { from: string; to: string; promotion?: string }): { nodeId: string; fen: string } | null {
-    const tempGame = new Chess(currentFen);
+  // Stable between engine ticks, so the memoized board is not re-rendered by them.
+  const makeMove = useCallback(
+    function makeMove(move: { from: string; to: string; promotion?: string }): { nodeId: string; fen: string } | null {
+      const tempGame = new Chess(currentFen);
 
-    try {
-      const result = tempGame.move(move);
-      if (!result) {
-        console.log("Illegal move!", move);
+      try {
+        const result = tempGame.move(move);
+        if (!result) {
+          console.log("Illegal move!", move);
+          return null;
+        }
+
+        const nextFen = tempGame.fen();
+        const nextNodeId = currentNodeId !== ROOT_ANALYSIS_NODE_ID ? `${currentNodeId}|${result.san}` : result.san;
+
+        Analytics.trackEvent("move");
+
+        if (!tree[nextNodeId]) {
+          setTree((previous) =>
+            GameTreeUtils.addNode(previous, currentNodeId, {
+              id: nextNodeId,
+              san: result.san,
+              fen: nextFen,
+              parentId: currentNodeId,
+              children: [],
+            }),
+          );
+        }
+
+        setCurrentNodeId(nextNodeId);
+
+        return {
+          nodeId: nextNodeId,
+          fen: nextFen,
+        };
+      } catch {
         return null;
       }
-
-      const nextFen = tempGame.fen();
-      const nextNodeId = currentNodeId !== ROOT_ANALYSIS_NODE_ID ? `${currentNodeId}|${result.san}` : result.san;
-
-      Analytics.trackEvent("move");
-
-      if (!tree[nextNodeId]) {
-        setTree((previous) =>
-          GameTreeUtils.addNode(previous, currentNodeId, {
-            id: nextNodeId,
-            san: result.san,
-            fen: nextFen,
-            parentId: currentNodeId,
-            children: [],
-          }),
-        );
-      }
-
-      setCurrentNodeId(nextNodeId);
-
-      return {
-        nodeId: nextNodeId,
-        fen: nextFen,
-      };
-    } catch {
-      return null;
-    }
-  }
+    },
+    [currentFen, currentNodeId, tree],
+  );
 
   async function applyEngineMove(line: DisplayEngineLine): Promise<void> {
     const suggestedMoveUci = line.suggestedMoveUci;

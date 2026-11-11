@@ -1,5 +1,14 @@
 import { Chessboard } from "react-chessboard";
-import { createContext, type ComponentProps, forwardRef, type ReactNode, useContext, useMemo, useState } from "react";
+import {
+  createContext,
+  type ComponentProps,
+  forwardRef,
+  memo,
+  type ReactNode,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
 import { Chess, type Move, type Square } from "chess.js";
 import { type MoveMark, MoveMarks } from "../lib/moveMarks.ts";
 import type { CustomSquareRenderer } from "react-chessboard/dist/chessboard/types";
@@ -7,7 +16,7 @@ import type { CustomSquareRenderer } from "react-chessboard/dist/chessboard/type
 type ChessboardPropsType = ComponentProps<typeof Chessboard>;
 const MoveMarksBySquareContext = createContext<Record<string, MoveMark>>({});
 
-export function ExtendedChessBoard(
+export const ExtendedChessBoard = memo(function ExtendedChessBoard(
   props: {
     currentPositionGame: Chess;
     makeMove: (mv: { from: string; to: string; promotion?: string }) => void;
@@ -116,19 +125,24 @@ export function ExtendedChessBoard(
     [selectedSquare, selectedSquareMoves],
   );
 
+  const mergedSquareStyles = useMemo(
+    () => ({ ...(props.customSquareStyles ?? {}), ...boardSquareStyles }),
+    [props.customSquareStyles, boardSquareStyles],
+  );
+
   return (
     <MoveMarksBySquareContext.Provider value={props.moveMarksBySquare}>
       <Chessboard
         {...props}
         onSquareClick={onSquareClick}
         onPieceDrop={onDrop}
-        customSquareStyles={{ ...(props.customSquareStyles ?? {}), ...boardSquareStyles }}
+        customSquareStyles={mergedSquareStyles}
         customSquare={MoveMarkSquareRenderer}
         id="AnalysisBoard"
       />
     </MoveMarksBySquareContext.Provider>
   );
-}
+});
 
 const MoveMarkSquareRenderer = forwardRef<
   HTMLDivElement,
