@@ -38,6 +38,7 @@ export namespace GameAnalysisSummary {
   export function buildMoveMarks(
     tree: GameTree,
     analysesByFen: Record<string, NodeAnalysis>,
+    skippedEvaluationsByFen: Record<string, number> = {},
   ): Record<string, MoveMarkResult> {
     const marksByNodeId: Record<string, MoveMarkResult> = {};
 
@@ -71,6 +72,7 @@ export namespace GameAnalysisSummary {
             evaluation: line.evaluation,
           };
         }),
+        skippedEvaluation: skippedEvaluationsByFen[parentFen] ?? null,
       });
 
       if (mark) marksByNodeId[node.id] = mark;
