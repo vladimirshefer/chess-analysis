@@ -12,7 +12,7 @@ import { type ChessComGameEntity, chessComGameRepository } from "../repository/C
 import type { GameTree, MoveNode } from "./GameTree.ts";
 
 export namespace ChessComLibraryAnalysis {
-  export const TARGET_DEPTH = 12;
+  export const TARGET_DEPTH = 10;
   const LINES_AMOUNT = 1;
   export const GAMES_QUERY_KEY = ["chess-com-library-games"];
   export const ANALYSIS_QUERY_KEY = ["chess-com-library-analysis"];
