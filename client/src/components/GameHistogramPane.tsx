@@ -47,7 +47,7 @@ function GameHistogramPane({
           <ValuesHistogram
             className={`${reviewAsWhite ? "" : "scale-y-[-1]"}`}
             values={summary.histogramValues}
-            secondaryValues={summary.materialValues}
+            secondaryValues={summary.skipMoveValues}
             currentIndex={currentHistogramIndex >= 0 ? currentHistogramIndex : undefined}
             onValueClick={(index) => {
               const nodeId = summary.histogramNodeIds[index];

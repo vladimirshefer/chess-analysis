@@ -131,7 +131,6 @@ export function ChessReplayImpl({
   const [currentNodeId, setCurrentNodeId] = useState<string>(ROOT_ANALYSIS_NODE_ID);
   const [activeLineId, setActiveLineId] = useState<string>(ROOT_ANALYSIS_NODE_ID);
   const [positionAnalysisMap, setPositionAnalysisMap] = useState<Record<string, NodeAnalysis>>({});
-  const [skippedEvaluationsByFen, setSkippedEvaluationsByFen] = useState<Record<string, number>>({});
   const [statusText, setStatusText] = useState("Welcome");
   const [boardOrientation, setBoardOrientation] = useState<"white" | "black">("white");
   const [playersInfo, setPlayersInfo] = useState<GamePlayersInfo | null>(null);
@@ -175,7 +174,6 @@ export function ChessReplayImpl({
       setTree(loadedGame.tree);
       setPositionAnalysisMap({ ...loadedGame.positionAnalysisMap, ...savedAnalysis });
       skipEvaluationRequestsRef.current.clear();
-      setSkippedEvaluationsByFen({});
       setCurrentNodeId(loadedGame.currentNodeId);
       setActiveLineId(loadedGame.activeLineId);
       setPlayersInfo(loadedGame.playersInfo);
@@ -239,8 +237,8 @@ export function ChessReplayImpl({
 
   const moveMarksMap: Record<string, MoveMarkResult> = useMemo(() => {
     if (!openingsReady) return {};
-    return GameAnalysisSummary.buildMoveMarks(tree, throttledAnalysisMap, skippedEvaluationsByFen);
-  }, [openingsReady, skippedEvaluationsByFen, throttledAnalysisMap, tree]);
+    return GameAnalysisSummary.buildMoveMarks(tree, throttledAnalysisMap);
+  }, [openingsReady, throttledAnalysisMap, tree]);
 
   const lastBookOpeningName = useMemo(
     () => findClosestOpeningName(currentNodeId, tree, throttledAnalysisMap),
@@ -389,22 +387,29 @@ export function ChessReplayImpl({
 
       activeLineNodeIds.forEach(function scheduleNode(nodeId) {
         const node = tree[nodeId];
-        if (!node?.parentId) return;
+        const nodeAnalysis = node ? positionAnalysisMap[node.fen] : undefined;
+        if (!node || !nodeAnalysis?.isFinal || nodeAnalysis.depth < selectedDepth) return;
 
-        const parent = tree[node.parentId];
-        const parentAnalysis = parent ? positionAnalysisMap[parent.fen] : undefined;
-        if (!parent || !parentAnalysis?.isFinal || parentAnalysis.depth < selectedDepth) return;
-
-        const requestKey = `${parent.fen}|${selectedDepth}`;
+        const requestKey = `${node.fen}|${selectedDepth}`;
         if (skipEvaluationRequestsRef.current.has(requestKey)) return;
         skipEvaluationRequestsRef.current.add(requestKey);
 
-        const skippedFen = AnalysisPosition.toSkippedMoveFen(parent.fen);
+        const skippedFen = AnalysisPosition.toSkippedMoveFen(node.fen);
         void engine
           .evaluate(skippedFen, { minDepth: selectedDepth, linesAmount: 1 }, EngineEvaluationPriorities.BACKGROUND)
           .then((result) => {
             if (isCancelled) return;
-            setSkippedEvaluationsByFen((previous) => ({ ...previous, [parent.fen]: result.evaluation }));
+            setPositionAnalysisMap((previous) => {
+              const currentAnalysis = previous[node.fen];
+              if (!currentAnalysis || currentAnalysis.skipMoveEvaluation === result.evaluation) return previous;
+              return {
+                ...previous,
+                [node.fen]: {
+                  ...currentAnalysis,
+                  skipMoveEvaluation: result.evaluation,
+                },
+              };
+            });
           })
           .catch((error) => {
             if (!isCancelled) console.error("Skipped-move analysis failed", error);
@@ -444,6 +449,7 @@ export function ChessReplayImpl({
             fen,
             evaluation: 0,
             settledMaterialBalance: null,
+            skipMoveEvaluation: null,
             depth: 0,
             lines: [],
             isFinal: false,
@@ -848,6 +854,7 @@ function buildSeededNodeAnalysis(
     depth: line.depth - 1,
     lines: childLines,
     settledMaterialBalance: null,
+    skipMoveEvaluation: null,
     isFinal: false,
     source: "engine",
   };
@@ -910,6 +917,7 @@ function areNodeAnalysesEqual(left?: NodeAnalysis, right?: NodeAnalysis): boolea
     left.fen === right.fen &&
     left.evaluation === right.evaluation &&
     left.settledMaterialBalance === right.settledMaterialBalance &&
+    left.skipMoveEvaluation === right.skipMoveEvaluation &&
     left.depth === right.depth &&
     left.isFinal === right.isFinal &&
     left.source === right.source &&
@@ -950,15 +958,27 @@ function areDisplayLinesEqual(left: DisplayEngineLine[], right: DisplayEngineLin
 }
 
 function pickPreferredAnalysis(currentAnalysis: NodeAnalysis | undefined, nextAnalysis: NodeAnalysis): NodeAnalysis {
-  const mergedNextAnalysis = preserveOpeningLookup(
+  const mergedNextAnalysis = preserveSkipMoveEvaluation(
     currentAnalysis,
-    mergeNodeAnalysisLines(currentAnalysis, nextAnalysis),
+    preserveOpeningLookup(currentAnalysis, mergeNodeAnalysisLines(currentAnalysis, nextAnalysis)),
   );
   if (!currentAnalysis) return nextAnalysis;
   if (mergedNextAnalysis.depth < currentAnalysis.depth) return currentAnalysis;
   if (mergedNextAnalysis.lines.length < currentAnalysis.lines.length) return currentAnalysis;
   if (!mergedNextAnalysis.isFinal && currentAnalysis.isFinal) return currentAnalysis;
   return mergedNextAnalysis;
+}
+
+function preserveSkipMoveEvaluation(
+  currentAnalysis: NodeAnalysis | undefined,
+  nextAnalysis: NodeAnalysis,
+): NodeAnalysis {
+  if (!currentAnalysis || nextAnalysis.skipMoveEvaluation !== null) return nextAnalysis;
+
+  return {
+    ...nextAnalysis,
+    skipMoveEvaluation: currentAnalysis.skipMoveEvaluation,
+  };
 }
 
 function preserveOpeningLookup(currentAnalysis: NodeAnalysis | undefined, nextAnalysis: NodeAnalysis): NodeAnalysis {

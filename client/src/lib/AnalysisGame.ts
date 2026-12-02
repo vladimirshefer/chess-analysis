@@ -19,6 +19,7 @@ export namespace AnalysisGame {
     fen: string;
     evaluation: AbsoluteNumericEvaluation;
     settledMaterialBalance: number | null;
+    skipMoveEvaluation: AbsoluteNumericEvaluation | null;
     depth: number;
     lines: DisplayEngineLine[];
     isFinal: boolean;
@@ -94,6 +95,7 @@ export namespace AnalysisGame {
           fen: walker.fen(),
           evaluation: evaluation ?? 0,
           settledMaterialBalance: null,
+          skipMoveEvaluation: null,
           depth: 0,
           lines: comment?.bestMoveSan ? toCommentLine(walker.fen(), comment.bestMoveSan, evaluation ?? 0) : [],
           isFinal: evaluation !== null,

@@ -106,6 +106,7 @@ export namespace AnalysisPosition {
       fen: evaluation.fen,
       evaluation: evaluation.evaluation,
       settledMaterialBalance,
+      skipMoveEvaluation: null,
       depth: evaluation.depth,
       lines: toDisplayLines(baseFen, evaluation.lines),
       isFinal,
