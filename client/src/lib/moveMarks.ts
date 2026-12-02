@@ -6,6 +6,7 @@ const MISTAKE_LOSS = 0.15;
 const BLUNDER_LOSS = 0.25;
 const ONLY_MOVE_LOSS = 0.15;
 const BRILLIANT_MIN_EVALUATION = -200;
+const CRITICAL_EVALUATION_THRESHOLD = -300;
 
 interface MoveMarkLine {
   uci: string;
@@ -22,6 +23,7 @@ export const MoveMarks = {
   BLUNDER: "BLUNDER",
   ONLY_MOVE: "ONLY_MOVE",
   BRILLIANT: "BRILLIANT",
+  CRITICAL: "CRITICAL",
 } as const;
 
 export const MoveMarksShort = {
@@ -34,6 +36,7 @@ export const MoveMarksShort = {
   BLUNDER: "??",
   ONLY_MOVE: "!",
   BRILLIANT: "!!",
+  CRITICAL: "!",
 };
 
 export const MoveMarksName = {
@@ -46,6 +49,7 @@ export const MoveMarksName = {
   BLUNDER: "Blunder",
   ONLY_MOVE: "Only Move",
   BRILLIANT: "Brilliant",
+  CRITICAL: "Critical",
 };
 
 export const MoveMarksIconPath = {
@@ -58,6 +62,7 @@ export const MoveMarksIconPath = {
   BLUNDER: "/movemarks/blunder.svg",
   ONLY_MOVE: "/movemarks/great.svg",
   BRILLIANT: "/movemarks/brilliant.svg",
+  CRITICAL: "/movemarks/critical.svg",
 };
 
 export type MoveMark = (typeof MoveMarks)[keyof typeof MoveMarks];
@@ -73,6 +78,7 @@ interface ClassifyMoveMarkInput {
   playedMoveSan: string;
   playedEvaluation: number;
   parentLines: MoveMarkLine[];
+  skippedEvaluation?: number | null;
 }
 
 export function classifyMoveMark(input: ClassifyMoveMarkInput): MoveMarkResult | null {
@@ -94,8 +100,10 @@ export function classifyMoveMark(input: ClassifyMoveMarkInput): MoveMarkResult |
     isMaterialSacrificeWithoutImmediateRecapture(input.parentFen, input.playedMoveSan)
       ? MoveMarks.BRILLIANT
       : baseMark;
+  const finalMark =
+    mark === MoveMarks.OK && isCriticalEvaluation(input.parentFen, input.skippedEvaluation) ? MoveMarks.CRITICAL : mark;
 
-  return { mark, evalLoss, bestMoveUci };
+  return { mark: finalMark, evalLoss, bestMoveUci };
 }
 
 function classifyBaseMark(
@@ -140,6 +148,14 @@ function isOnlyMove(parentFen: string, parentLines: MoveMarkLine[]): boolean {
 
 function isBrilliantEligibleMark(mark: MoveMark): boolean {
   return mark === MoveMarks.BEST || mark === MoveMarks.OK || mark === MoveMarks.ONLY_MOVE;
+}
+
+function isCriticalEvaluation(parentFen: string, skippedEvaluation: number | null | undefined): boolean {
+  if (typeof skippedEvaluation !== "number") return false;
+
+  const mover = getSideToMove(parentFen);
+  const moverEvaluation = mover === "w" ? skippedEvaluation : -skippedEvaluation;
+  return moverEvaluation <= CRITICAL_EVALUATION_THRESHOLD;
 }
 
 function isMaterialSacrificeWithoutImmediateRecapture(parentFen: string, playedMoveSan: string): boolean {

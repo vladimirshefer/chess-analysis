@@ -6,6 +6,14 @@ export namespace AnalysisPosition {
   export type DisplayEngineLine = AnalysisGame.DisplayEngineLine;
   export type NodeAnalysis = AnalysisGame.NodeAnalysis;
 
+  export function toSkippedMoveFen(fen: string): string {
+    const fields = fen.split(" ");
+    if (fields.length < 2) return fen;
+
+    fields[1] = fields[1] === "b" ? "w" : "b";
+    return fields.join(" ");
+  }
+
   export function uciToSanLine(uciString: string, baseFen: string): string[] {
     const tempGame = new Chess(baseFen);
     const uciMoves = uciString.split(" ");
@@ -98,6 +106,7 @@ export namespace AnalysisPosition {
       fen: evaluation.fen,
       evaluation: evaluation.evaluation,
       settledMaterialBalance,
+      skipMoveEvaluation: null,
       depth: evaluation.depth,
       lines: toDisplayLines(baseFen, evaluation.lines),
       isFinal,

@@ -6,6 +6,7 @@ namespace MoveMarksSummaryView {
     MoveMarks.ONLY_MOVE,
     MoveMarks.BEST,
     MoveMarks.OK,
+    MoveMarks.CRITICAL,
     MoveMarks.BOOK,
     MoveMarks.INACCURACY,
     MoveMarks.MISTAKE,
