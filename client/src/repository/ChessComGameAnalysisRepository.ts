@@ -109,6 +109,7 @@ export namespace ChessComGameAnalysisStorage {
           fen: analysis.fen,
           evaluation: analysis.evaluation,
           settledMaterialBalance: analysis.settledMaterialBalance,
+          skipMoveEvaluation: null,
           depth: analysis.depth,
           lines: analysis.lines.map(cloneDisplayEngineLine),
           isFinal: analysis.isFinal,

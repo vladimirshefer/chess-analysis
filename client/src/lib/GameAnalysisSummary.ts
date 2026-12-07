@@ -24,6 +24,7 @@ export namespace GameAnalysisSummary {
     blackMarks: Record<string, number>;
     histogramValues: number[];
     materialValues: number[];
+    skipMoveValues: number[];
     histogramNodeIds: string[];
   }
 
@@ -71,6 +72,7 @@ export namespace GameAnalysisSummary {
             evaluation: line.evaluation,
           };
         }),
+        skippedEvaluation: parentAnalysis.skipMoveEvaluation,
       });
 
       if (mark) marksByNodeId[node.id] = mark;
@@ -114,12 +116,16 @@ export namespace GameAnalysisSummary {
         if (!analysis?.isFinal) return result;
         result.histogramValues.push(analysis.evaluation);
         result.materialValues.push(analysis.settledMaterialBalance ?? analysis.evaluation);
+        result.skipMoveValues.push(
+          analysis.skipMoveEvaluation ?? analysis.settledMaterialBalance ?? analysis.evaluation,
+        );
         result.histogramNodeIds.push(node.id);
         return result;
       },
       {
         histogramValues: [] as number[],
         materialValues: [] as number[],
+        skipMoveValues: [] as number[],
         histogramNodeIds: [] as string[],
       },
     );
@@ -134,6 +140,7 @@ export namespace GameAnalysisSummary {
       blackMarks: summary.black.marks,
       histogramValues: histogram.histogramValues,
       materialValues: histogram.materialValues,
+      skipMoveValues: histogram.skipMoveValues,
       histogramNodeIds: histogram.histogramNodeIds,
     };
   }

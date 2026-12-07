@@ -196,6 +196,8 @@ function getMoveMarkIconPath(mark: MoveMark): string {
       return "/movemarks/great.svg";
     case MoveMarks.BRILLIANT:
       return "/movemarks/brilliant.svg";
+    case MoveMarks.CRITICAL:
+      return "/movemarks/critical.svg";
     default:
       return "/movemarks/good.svg";
   }

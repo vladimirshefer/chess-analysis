@@ -131,6 +131,50 @@ describe("classifyMoveMark", function suite() {
 
     expect(result.evalLoss).toBe(80);
   });
+
+  it("marks an OK move as CRITICAL when skipping the white move loses 3 pawns", function testCase() {
+    const parentFen = START;
+    const result = classifyOrThrow({
+      parentFen,
+      playedMoveSan: "c4",
+      playedEvaluation: 49,
+      parentLines: [
+        { uci: "e2e4", evaluation: 50 },
+        { uci: "d2d4", evaluation: 45 },
+      ],
+      skippedEvaluation: -300,
+    });
+
+    expect(result.mark).toBe(MoveMarks.CRITICAL);
+  });
+
+  it("uses mover-relative evaluation for a black critical position", function testCase() {
+    const parentFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR b KQkq - 0 1";
+    const result = classifyOrThrow({
+      parentFen,
+      playedMoveSan: "d5",
+      playedEvaluation: -49,
+      parentLines: [
+        { uci: "e7e5", evaluation: -50 },
+        { uci: "d7d5", evaluation: -45 },
+      ],
+      skippedEvaluation: 300,
+    });
+
+    expect(result.mark).toBe(MoveMarks.CRITICAL);
+  });
+
+  it("does not replace a negative mark with CRITICAL", function testCase() {
+    const result = classifyOrThrow({
+      parentFen: START,
+      playedMoveSan: "h3",
+      playedEvaluation: -100,
+      parentLines: [{ uci: "e2e4", evaluation: 300 }],
+      skippedEvaluation: -300,
+    });
+
+    expect(result.mark).toBe(MoveMarks.BLUNDER);
+  });
 });
 
 function classifyOrThrow(input: Parameters<typeof classifyMoveMark>[0]): MoveMarkResult {

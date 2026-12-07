@@ -113,6 +113,7 @@ export function ChessReplayImpl({
   const [currentOriginalPgn, setCurrentOriginalPgn] = useState(originalPgn);
   const [pgnInputText, setPgnInputText] = useState(originalPgn);
   const [sidePaneTab, setSidePaneTab] = useState<"overview" | "moveTree" | "pgn">("overview");
+  const skipEvaluationRequestsRef = useRef(new Set<string>());
 
   useEffect(
     function syncOriginalPgn() {
@@ -172,6 +173,7 @@ export function ChessReplayImpl({
 
       setTree(loadedGame.tree);
       setPositionAnalysisMap({ ...loadedGame.positionAnalysisMap, ...savedAnalysis });
+      skipEvaluationRequestsRef.current.clear();
       setCurrentNodeId(loadedGame.currentNodeId);
       setActiveLineId(loadedGame.activeLineId);
       setPlayersInfo(loadedGame.playersInfo);
@@ -379,6 +381,49 @@ export function ChessReplayImpl({
   }, [engine, nextNodeToAnalyze, selectedDepth]);
 
   useEffect(
+    function scheduleSkippedMoveAnalyses() {
+      if (!engine) return;
+      let isCancelled = false;
+
+      activeLineNodeIds.forEach(function scheduleNode(nodeId) {
+        const node = tree[nodeId];
+        const nodeAnalysis = node ? positionAnalysisMap[node.fen] : undefined;
+        if (!node || !nodeAnalysis?.isFinal || nodeAnalysis.depth < selectedDepth) return;
+
+        const requestKey = `${node.fen}|${selectedDepth}`;
+        if (skipEvaluationRequestsRef.current.has(requestKey)) return;
+        skipEvaluationRequestsRef.current.add(requestKey);
+
+        const skippedFen = AnalysisPosition.toSkippedMoveFen(node.fen);
+        void engine
+          .evaluate(skippedFen, { minDepth: selectedDepth, linesAmount: 1 }, EngineEvaluationPriorities.BACKGROUND)
+          .then((result) => {
+            if (isCancelled) return;
+            setPositionAnalysisMap((previous) => {
+              const currentAnalysis = previous[node.fen];
+              if (!currentAnalysis || currentAnalysis.skipMoveEvaluation === result.evaluation) return previous;
+              return {
+                ...previous,
+                [node.fen]: {
+                  ...currentAnalysis,
+                  skipMoveEvaluation: result.evaluation,
+                },
+              };
+            });
+          })
+          .catch((error) => {
+            if (!isCancelled) console.error("Skipped-move analysis failed", error);
+          });
+      });
+
+      return function cancelSkippedMoveAnalyses() {
+        isCancelled = true;
+      };
+    },
+    [activeLineNodeIds, engine, positionAnalysisMap, selectedDepth, tree],
+  );
+
+  useEffect(
     function loadOpeningForVisibleAnalysis() {
       if (!openingsReady) return;
 
@@ -404,6 +449,7 @@ export function ChessReplayImpl({
             fen,
             evaluation: 0,
             settledMaterialBalance: null,
+            skipMoveEvaluation: null,
             depth: 0,
             lines: [],
             isFinal: false,
@@ -808,6 +854,7 @@ function buildSeededNodeAnalysis(
     depth: line.depth - 1,
     lines: childLines,
     settledMaterialBalance: null,
+    skipMoveEvaluation: null,
     isFinal: false,
     source: "engine",
   };
@@ -870,6 +917,7 @@ function areNodeAnalysesEqual(left?: NodeAnalysis, right?: NodeAnalysis): boolea
     left.fen === right.fen &&
     left.evaluation === right.evaluation &&
     left.settledMaterialBalance === right.settledMaterialBalance &&
+    left.skipMoveEvaluation === right.skipMoveEvaluation &&
     left.depth === right.depth &&
     left.isFinal === right.isFinal &&
     left.source === right.source &&
@@ -910,15 +958,27 @@ function areDisplayLinesEqual(left: DisplayEngineLine[], right: DisplayEngineLin
 }
 
 function pickPreferredAnalysis(currentAnalysis: NodeAnalysis | undefined, nextAnalysis: NodeAnalysis): NodeAnalysis {
-  const mergedNextAnalysis = preserveOpeningLookup(
+  const mergedNextAnalysis = preserveSkipMoveEvaluation(
     currentAnalysis,
-    mergeNodeAnalysisLines(currentAnalysis, nextAnalysis),
+    preserveOpeningLookup(currentAnalysis, mergeNodeAnalysisLines(currentAnalysis, nextAnalysis)),
   );
   if (!currentAnalysis) return nextAnalysis;
   if (mergedNextAnalysis.depth < currentAnalysis.depth) return currentAnalysis;
   if (mergedNextAnalysis.lines.length < currentAnalysis.lines.length) return currentAnalysis;
   if (!mergedNextAnalysis.isFinal && currentAnalysis.isFinal) return currentAnalysis;
   return mergedNextAnalysis;
+}
+
+function preserveSkipMoveEvaluation(
+  currentAnalysis: NodeAnalysis | undefined,
+  nextAnalysis: NodeAnalysis,
+): NodeAnalysis {
+  if (!currentAnalysis || nextAnalysis.skipMoveEvaluation !== null) return nextAnalysis;
+
+  return {
+    ...nextAnalysis,
+    skipMoveEvaluation: currentAnalysis.skipMoveEvaluation,
+  };
 }
 
 function preserveOpeningLookup(currentAnalysis: NodeAnalysis | undefined, nextAnalysis: NodeAnalysis): NodeAnalysis {

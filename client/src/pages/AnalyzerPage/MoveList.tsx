@@ -275,6 +275,8 @@ function getMoveMarkBadgeClass(mark: MoveMark, isFocus: boolean): string {
       return isFocus ? "bg-blue-200 text-blue-900" : "bg-blue-100 text-blue-700";
     case MoveMarks.BRILLIANT:
       return isFocus ? "bg-teal-200 text-teal-900" : "bg-teal-100 text-teal-700";
+    case MoveMarks.CRITICAL:
+      return isFocus ? "bg-purple-200 text-purple-900" : "bg-purple-100 text-purple-700";
     default:
       return isFocus ? "bg-gray-200 text-gray-900" : "bg-gray-100 text-gray-700";
   }
@@ -300,6 +302,8 @@ function getMoveMarkIconPath(mark: MoveMark): string {
       return "/movemarks/great.svg";
     case MoveMarks.BRILLIANT:
       return "/movemarks/brilliant.svg";
+    case MoveMarks.CRITICAL:
+      return "/movemarks/critical.svg";
     default:
       return "/movemarks/good.svg";
   }
