@@ -3,6 +3,11 @@ import { ChessComUser } from "../lib/ChessComUser.ts";
 
 const DEFAULT_LIMIT = 10;
 
+function getGameIdFromUrl(url?: string): string | undefined {
+  if (typeof url !== "string") return undefined;
+  return url.split(/[?#]/, 1)[0].split("/").filter(Boolean).pop();
+}
+
 export interface ChessComClientRepository {
   getRecentGames(username: string, limit?: number): Promise<ChessComClient.Dto.ChessComRecentGames>;
   getGameById(username: string, gameId: string): Promise<ChessComClient.Dto.ChessComGameSummary>;
@@ -27,7 +32,10 @@ export class HttpChessComClientRepository implements ChessComClientRepository {
   }
 
   async getGameById(username: string, gameId: string): Promise<ChessComClient.Dto.ChessComGameSummary> {
-    if (ChessComUser.isLocal(username)) return cachedChessComClientRepository.getGameById(username, gameId);
+    const storedGame = cachedChessComClientRepository.findStoredGameById(username, gameId);
+    if (storedGame) return storedGame;
+    if (ChessComUser.isLocal(username)) throw new Error("Game not found in stored games");
+
     const normalizedUsername = username.trim().toLowerCase();
     const archivesResponse = await this.fetchJson<ChessComClient.Dto.ChessComArchivesResponse>(
       `https://api.chess.com/pub/player/${encodeURIComponent(normalizedUsername)}/games/archives`,
@@ -37,7 +45,7 @@ export class HttpChessComClientRepository implements ChessComClientRepository {
     for (let index = archives.length - 1; index >= 0; index -= 1) {
       const archiveUrl = archives[index];
       const archive = await this.fetchJson<ChessComClient.Dto.ChessComArchiveResponse>(archiveUrl);
-      const matched = (archive.games ?? []).find((game) => this.matchesGameId(game, gameId));
+      const matched = (archive.games ?? []).find((game) => getGameIdFromUrl(game.url) === gameId);
       if (matched) {
         const summary = this.normalizeGame(matched);
         if (summary) {
@@ -211,11 +219,6 @@ export class HttpChessComClientRepository implements ChessComClientRepository {
     };
   }
 
-  private matchesGameId(game: ChessComClient.Dto.ChessComArchiveGameResponse, gameId: string): boolean {
-    if (!game.url) return false;
-    return game.url.endsWith(`/${gameId}`) || game.url.includes(`/${gameId}`);
-  }
-
   private matchesOpponent(game: ChessComClient.Dto.ChessComArchiveGameResponse, opponent: string): boolean {
     return game.white?.username?.toLowerCase() === opponent || game.black?.username?.toLowerCase() === opponent;
   }
@@ -248,6 +251,7 @@ export type ChessComGameEntity = ChessComClient.Dto.ChessComGameSummary;
  */
 export interface ChessComGameRepository extends ChessComClientRepository {
   save(entity: ChessComGameEntity): ChessComGameEntity;
+  findStoredGameById(username: string, gameId: string): ChessComGameEntity | null;
   /** Returns all stored games, newest first. */
   getAll(): ChessComGameEntity[];
   deleteAll(): Promise<void>;
@@ -304,10 +308,22 @@ export namespace ChessComGamesStorage {
       };
     }
 
-    async getGameById(username: string, gameId: string): Promise<ChessComGameEntity> {
-      const game = this.getAll().find(
-        (candidate) => ChessComUser.isParticipant(candidate, username) && candidate.url.includes(`/${gameId}`),
+    findStoredGameById(username: string, gameId: string): ChessComGameEntity | null {
+      return (
+        Object.values(readEntitiesById()).find(
+          (candidate) =>
+            getGameIdFromUrl(candidate.url) === gameId &&
+            typeof candidate.pgn === "string" &&
+            Boolean(candidate.pgn.trim()) &&
+            typeof candidate.white?.username === "string" &&
+            typeof candidate.black?.username === "string" &&
+            ChessComUser.isParticipant(candidate, username),
+        ) ?? null
       );
+    }
+
+    async getGameById(username: string, gameId: string): Promise<ChessComGameEntity> {
+      const game = this.findStoredGameById(username, gameId);
       if (!game) throw new Error("Game not found in stored games");
       return game;
     }
@@ -341,10 +357,9 @@ export namespace ChessComGamesStorage {
   }
 
   function readEntitiesById(): Record<string, ChessComGameEntity> {
-    const rawValue = globalThis.localStorage.getItem(STORAGE_KEY);
-    if (!rawValue) return {};
-
     try {
+      const rawValue = globalThis.localStorage.getItem(STORAGE_KEY);
+      if (!rawValue) return {};
       const parsed = JSON.parse(rawValue) as unknown;
       if (!isObjectRecord(parsed)) return {};
 
@@ -370,7 +385,7 @@ export namespace ChessComGamesStorage {
   }
 }
 
-export const cachedChessComClientRepository: ChessComClientRepository =
+export const cachedChessComClientRepository: ChessComGameRepository =
   new ChessComGamesStorage.LocalStorageChessComGameRepository();
 export const chessComGameRepository: ChessComGameRepository =
   new ChessComGamesStorage.LocalStorageChessComGameRepository();
