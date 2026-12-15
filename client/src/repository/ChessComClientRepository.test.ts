@@ -1,5 +1,7 @@
+import { matchPath } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChessComClient } from "../lib/ChessComClient.ts";
+import { ChessComUser } from "../lib/ChessComUser.ts";
 import {
   chessComClientRepository,
   type ChessComGameEntity,
@@ -25,7 +27,9 @@ describe("ChessComClient", function suite() {
     const fetch = vi.fn().mockRejectedValue(new Error("Chess.com is unavailable"));
     globalThis.fetch = fetch;
 
-    await expect(chessComClientRepository.getGameById(" White-Player ", "123456")).resolves.toEqual(stored);
+    const link = ChessComUser.toGameAnalysisUrl(stored, " White-Player ");
+    const { userId, gameId } = matchPath("/analysis/chesscom/user/:userId/game/:gameId", link)!.params;
+    await expect(chessComClientRepository.getGameById(userId!, gameId!)).resolves.toEqual(stored);
     expect(fetch).not.toHaveBeenCalled();
   });
 

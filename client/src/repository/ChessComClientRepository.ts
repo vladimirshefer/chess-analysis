@@ -3,11 +3,6 @@ import { ChessComUser } from "../lib/ChessComUser.ts";
 
 const DEFAULT_LIMIT = 10;
 
-function getGameIdFromUrl(url?: string): string | undefined {
-  if (typeof url !== "string") return undefined;
-  return url.split(/[?#]/, 1)[0].split("/").filter(Boolean).pop();
-}
-
 export interface ChessComClientRepository {
   getRecentGames(username: string, limit?: number): Promise<ChessComClient.Dto.ChessComRecentGames>;
   getGameById(username: string, gameId: string): Promise<ChessComClient.Dto.ChessComGameSummary>;
@@ -45,7 +40,7 @@ export class HttpChessComClientRepository implements ChessComClientRepository {
     for (let index = archives.length - 1; index >= 0; index -= 1) {
       const archiveUrl = archives[index];
       const archive = await this.fetchJson<ChessComClient.Dto.ChessComArchiveResponse>(archiveUrl);
-      const matched = (archive.games ?? []).find((game) => getGameIdFromUrl(game.url) === gameId);
+      const matched = (archive.games ?? []).find((game) => ChessComUser.getGameIdFromUrl(game.url) === gameId);
       if (matched) {
         const summary = this.normalizeGame(matched);
         if (summary) {
@@ -312,7 +307,7 @@ export namespace ChessComGamesStorage {
       return (
         Object.values(readEntitiesById()).find(
           (candidate) =>
-            getGameIdFromUrl(candidate.url) === gameId &&
+            ChessComUser.getGameIdFromUrl(candidate.url) === gameId &&
             typeof candidate.pgn === "string" &&
             Boolean(candidate.pgn.trim()) &&
             typeof candidate.white?.username === "string" &&
