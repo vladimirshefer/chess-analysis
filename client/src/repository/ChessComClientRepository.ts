@@ -27,7 +27,12 @@ export class HttpChessComClientRepository implements ChessComClientRepository {
   }
 
   async getGameById(username: string, gameId: string): Promise<ChessComClient.Dto.ChessComGameSummary> {
-    if (ChessComUser.isLocal(username)) return cachedChessComClientRepository.getGameById(username, gameId);
+    try {
+      return await cachedChessComClientRepository.getGameById(username, gameId);
+    } catch (error) {
+      if (ChessComUser.isLocal(username)) throw error;
+    }
+
     const normalizedUsername = username.trim().toLowerCase();
     const archivesResponse = await this.fetchJson<ChessComClient.Dto.ChessComArchivesResponse>(
       `https://api.chess.com/pub/player/${encodeURIComponent(normalizedUsername)}/games/archives`,
@@ -37,7 +42,9 @@ export class HttpChessComClientRepository implements ChessComClientRepository {
     for (let index = archives.length - 1; index >= 0; index -= 1) {
       const archiveUrl = archives[index];
       const archive = await this.fetchJson<ChessComClient.Dto.ChessComArchiveResponse>(archiveUrl);
-      const matched = (archive.games ?? []).find((game) => this.matchesGameId(game, gameId));
+      const matched = (archive.games ?? []).find(
+        (game) => game.url?.split(/[?#]/, 1)[0].split("/").filter(Boolean).pop() === gameId,
+      );
       if (matched) {
         const summary = this.normalizeGame(matched);
         if (summary) {
@@ -211,11 +218,6 @@ export class HttpChessComClientRepository implements ChessComClientRepository {
     };
   }
 
-  private matchesGameId(game: ChessComClient.Dto.ChessComArchiveGameResponse, gameId: string): boolean {
-    if (!game.url) return false;
-    return game.url.endsWith(`/${gameId}`) || game.url.includes(`/${gameId}`);
-  }
-
   private matchesOpponent(game: ChessComClient.Dto.ChessComArchiveGameResponse, opponent: string): boolean {
     return game.white?.username?.toLowerCase() === opponent || game.black?.username?.toLowerCase() === opponent;
   }
@@ -306,7 +308,9 @@ export namespace ChessComGamesStorage {
 
     async getGameById(username: string, gameId: string): Promise<ChessComGameEntity> {
       const game = this.getAll().find(
-        (candidate) => ChessComUser.isParticipant(candidate, username) && candidate.url.includes(`/${gameId}`),
+        (candidate) =>
+          candidate.url?.split(/[?#]/, 1)[0].split("/").filter(Boolean).pop() === gameId &&
+          ChessComUser.isParticipant(candidate, username),
       );
       if (!game) throw new Error("Game not found in stored games");
       return game;

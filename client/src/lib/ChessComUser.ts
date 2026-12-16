@@ -34,7 +34,7 @@ export namespace ChessComUser {
 
   export function toGameAnalysisUrl(game: ChessComClient.Dto.ChessComGameSummary, username?: string | null): string {
     const resolvedUsername = (username && normalizeUsername(username)) || normalizeUsername(game.white.username);
-    const gameId = game.url.split("/").filter(Boolean).pop() || game.id;
+    const gameId = game.url.split(/[?#]/, 1)[0].split("/").filter(Boolean).pop() ?? game.id;
     return `/analysis/chesscom/user/${encodeURIComponent(resolvedUsername)}/game/${encodeURIComponent(gameId)}`;
   }
 

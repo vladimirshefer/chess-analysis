@@ -1,5 +1,7 @@
+import { matchPath } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ChessComClient } from "../lib/ChessComClient.ts";
+import { ChessComUser } from "../lib/ChessComUser.ts";
 import {
   chessComClientRepository,
   type ChessComGameEntity,
@@ -11,19 +13,57 @@ describe("ChessComClient", function suite() {
 
   beforeEach(function setup() {
     vi.restoreAllMocks();
+    CachedChessComClientRepositoryTest.install();
   });
 
   afterEach(function cleanup() {
     globalThis.fetch = originalFetch;
   });
 
-  it("loads game by id from user archives", async function testCase() {
+  it("opens an exact stored game without reaching Chess.com", async function testCase() {
+    chessComGameRepository.save({ ...createGame("1234567", "d4"), endTime: 1_800_000_000 });
+    const stored = { ...createGame("123456", "e4"), url: "https://www.chess.com/game/live/123456/?source=library" };
+    chessComGameRepository.save(stored);
+    const fetch = vi.fn().mockRejectedValue(new Error("Chess.com is unavailable"));
+    globalThis.fetch = fetch;
+
+    const link = ChessComUser.toGameAnalysisUrl(stored, " White-Player ");
+    const { userId, gameId } = matchPath("/analysis/chesscom/user/:userId/game/:gameId", link)!.params;
+    await expect(chessComClientRepository.getGameById(userId!, gameId!)).resolves.toEqual(stored);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("keeps bot replays local, even when the game is missing", async function testCase() {
+    const stored = {
+      ...createGame("local-1", "e4"),
+      url: "local://game/local-1",
+      white: { username: "local" },
+    };
+    chessComGameRepository.save(stored);
+    const fetch = vi.fn().mockRejectedValue(new Error("Chess.com is unavailable"));
+    globalThis.fetch = fetch;
+
+    await expect(chessComClientRepository.getGameById("local", "local-1")).resolves.toEqual(stored);
+    await expect(chessComClientRepository.getGameById("local", "missing")).rejects.toThrow(
+      "Game not found in stored games",
+    );
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("loads an exact game from the archives if it is not stored for that participant", async function testCase() {
+    chessComGameRepository.save(createGame("123456", "d4"));
     const mockArchivesList: ChessComClient.Dto.ChessComArchivesResponse = {
       archives: ["https://api.chess.com/pub/player/hikaru/games/2026/08"],
     };
 
     const mockArchiveResponse: ChessComClient.Dto.ChessComArchiveResponse = {
       games: [
+        {
+          url: "https://www.chess.com/game/live/1234567",
+          pgn: "1. Nf3",
+          white: { username: "hikaru" },
+          black: { username: "opponent" },
+        },
         {
           url: "https://www.chess.com/game/live/123456",
           uuid: "test-uuid-1",
@@ -50,6 +90,7 @@ describe("ChessComClient", function suite() {
     expect(game.id).toBe("https://www.chess.com/game/live/123456");
     expect(game.white.username).toBe("hikaru");
     expect(game.black.username).toBe("opponent");
+    expect(globalThis.fetch).toHaveBeenCalledTimes(2);
   });
 
   it("finds game by opponent and date across archives", async function testCase() {
