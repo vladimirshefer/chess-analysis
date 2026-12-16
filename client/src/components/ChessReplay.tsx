@@ -805,7 +805,7 @@ function buildSeededNodeAnalysis(
   return {
     fen: childFen,
     evaluation: line.evaluation,
-    depth: line.depth - 1,
+    depth: 0,
     lines: childLines,
     settledMaterialBalance: null,
     isFinal: false,
