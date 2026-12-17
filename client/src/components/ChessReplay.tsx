@@ -517,7 +517,13 @@ export function ChessReplayImpl({
   }
 
   function clearTree() {
-    setOriginalPgn("");
+    if (currentOriginalPgn) {
+      setOriginalPgn("");
+    } else {
+      setTree({ ...AnalysisGame.TREE_SEED });
+      setCurrentNodeId(ROOT_ANALYSIS_NODE_ID);
+      setActiveLineId(ROOT_ANALYSIS_NODE_ID);
+    }
   }
 
   return (
